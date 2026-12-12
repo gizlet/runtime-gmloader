@@ -69,55 +69,37 @@ for req in \
     [ -e "$rootfs/$req" ] || { echo "FAIL: missing $req in runtime.sqfs" >&2; exit 1; }
 done
 
-# 3. Dynamic linking against Runtime 1 fixture (zero unresolved symbols).
-echo "=== Dynamic link check: bin/gmloadernext.aarch64 (LD_LIBRARY_PATH=rt1/lib only) ==="
-ld_out=$("$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib" --list "$rootfs/bin/gmloadernext.aarch64" 2>&1) || {
-    echo "$ld_out" >&2
-    exit 1
+# 3. Dynamic linking & full relocation verification against Runtime 1 fixture (zero unresolved symbols).
+check_relocs() {
+    local label=$1 libpath=$2 target=$3
+    echo "=== Dynamic link & relocation check: $label ==="
+    local out
+    out=$(LD_WARN=1 LD_BIND_NOW=1 "$rt1/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$libpath" --list "$target" 2>&1) || {
+        echo "$out" >&2
+        exit 1
+    }
+    echo "$out"
+    if printf '%s\n' "$out" | grep -qE 'not found|undefined symbol:'; then
+        echo "FAIL: unresolved dynamic libraries or symbols in $label" >&2
+        exit 1
+    fi
+    if printf '%s\n' "$out" | grep -qE '=> /(usr/)?lib'; then
+        echo "FAIL: unexpected host sysroot library fallback in $label" >&2
+        exit 1
+    fi
+    LAST_LD_OUT="$out"
 }
-echo "$ld_out"
-if printf '%s\n' "$ld_out" | grep -q 'not found'; then
-    echo "FAIL: unresolved dynamic symbols in bin/gmloadernext.aarch64" >&2
-    exit 1
-fi
-printf '%s\n' "$ld_out" | grep -q "libSDL2-2.0.so.0 => $rt1/lib/libSDL2-2.0.so.0"
-printf '%s\n' "$ld_out" | grep -Eq "libzip\.so\.5 => $rootfs/(bin/\.\./)?lib/libzip\.so\.5"
-printf '%s\n' "$ld_out" | grep -Eq "liblzma\.so\.5 => $rootfs/(bin/\.\./)?lib/liblzma\.so\.5"
-if printf '%s\n' "$ld_out" | grep -qE '=> /(usr/)?lib'; then
-    echo "FAIL: unexpected host sysroot library fallback in bin/gmloadernext.aarch64" >&2
-    exit 1
-fi
 
-echo "=== Dynamic link check: top-level symlink gmloadernext.aarch64 ==="
-sym_ld_out=$("$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib" --list "$rootfs/gmloadernext.aarch64" 2>&1) || {
-    echo "$sym_ld_out" >&2
-    exit 1
-}
-if printf '%s\n' "$sym_ld_out" | grep -q 'not found'; then
-    echo "FAIL: unresolved dynamic symbols via top-level symlink gmloadernext.aarch64" >&2
-    exit 1
-fi
-if printf '%s\n' "$sym_ld_out" | grep -qE '=> /(usr/)?lib'; then
-    echo "FAIL: unexpected host sysroot library fallback via top-level symlink" >&2
-    exit 1
-fi
+check_relocs "bin/gmloadernext.aarch64 (LD_LIBRARY_PATH=rt1/lib only)" "$rt1/lib" "$rootfs/bin/gmloadernext.aarch64"
+printf '%s\n' "$LAST_LD_OUT" | grep -q "libSDL2-2.0.so.0 => $rt1/lib/libSDL2-2.0.so.0"
+printf '%s\n' "$LAST_LD_OUT" | grep -Eq "libzip\.so\.5 => $rootfs/(bin/\.\./)?lib/libzip\.so\.5"
+printf '%s\n' "$LAST_LD_OUT" | grep -Eq "liblzma\.so\.5 => $rootfs/(bin/\.\./)?lib/liblzma\.so\.5"
+
+check_relocs "top-level symlink gmloadernext.aarch64" "$rt1/lib" "$rootfs/gmloadernext.aarch64"
 
 for so in "$rootfs"/lib/*.so*; do
     [ -f "$so" ] && [ ! -L "$so" ] || continue
-    echo "=== Dynamic link check: ${so#"$rootfs"/} ==="
-    so_out=$("$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib:$rootfs/lib" --list "$so" 2>&1) || {
-        echo "$so_out" >&2
-        exit 1
-    }
-    echo "$so_out"
-    if printf '%s\n' "$so_out" | grep -q 'not found'; then
-        echo "FAIL: unresolved dynamic symbols in $so" >&2
-        exit 1
-    fi
-    if printf '%s\n' "$so_out" | grep -qE '=> /(usr/)?lib'; then
-        echo "FAIL: unexpected host sysroot library fallback in $so" >&2
-        exit 1
-    fi
+    check_relocs "${so#"$rootfs"/}" "$rt1/lib:$rootfs/lib" "$so"
 done
 
 # 4. Run CLI smoke tests under non-root UID 20001 with NoNewPrivileges.
@@ -141,7 +123,7 @@ run_unpriv() {
 }
 
 run_rt1_unpriv() {
-    run_unpriv "$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib" "$@"
+    run_unpriv env LD_BIND_NOW=1 "$rt1/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$rt1/lib" "$@"
 }
 
 uid_check=$(run_unpriv /bin/sh -c 'id -u; grep ^NoNewPrivs: /proc/self/status')
