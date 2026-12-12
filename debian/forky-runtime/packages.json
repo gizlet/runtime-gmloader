@@ -1,0 +1,24 @@
+{
+ "snapshot": "20261208T000000Z",
+ "suite": "forky",
+ "architecture": "arm64",
+ "required": false,
+ "packages": [
+  "libopenal1",
+  "libpng16-16t64",
+  "libzip5"
+ ],
+ "prefer": {},
+ "exclude": [
+  "gcc-16-base",
+  "libbz2-1.0",
+  "libc-gconv-modules-extra",
+  "libc6",
+  "libgcc-s1",
+  "libssl3t64",
+  "libstdc++6",
+  "libzstd1",
+  "openssl-provider-legacy",
+  "zlib1g"
+ ]
+}

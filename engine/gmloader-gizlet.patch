@@ -1,0 +1,220 @@
+diff --git a/Makefile.gmloader b/Makefile.gmloader
+index 3aa9e33..b08082d 100755
+--- a/Makefile.gmloader
++++ b/Makefile.gmloader
+@@ -1,12 +1,13 @@
+ ARCH ?= aarch64-linux-gnu
+ CROSS ?= ${ARCH}-
+-CC := ${CROSS}gcc
+-CXX := ${CROSS}g++
+-LD := ${CROSS}ld
+-PKG_CONFIG := ${CROSS}pkg-config
++CC ?= ${CROSS}gcc
++CXX ?= ${CROSS}g++
++LD ?= ${CROSS}ld
++PKG_CONFIG ?= ${CROSS}pkg-config
+ STATIC_LIBSTDCXX ?= 0
++USE_SYSTEM_DEPS ?= 0
+ 
+-BUILD_DATE = $(shell date +"%Y%m%d_%H%M%S")
++BUILD_DATE ?= $(shell date +"%Y%m%d_%H%M%S")
+ GIT_BRANCH = ${GITHUB_REF_NAME}
+ GIT_BRANCH_FRIENDLY = $(subst -,_,$(GIT_BRANCH))
+ 
+@@ -26,10 +27,16 @@ LIBS:=\
+ 
+ # General compilation flags
+ OPTM?=-O2 -ggdb
+-COMMONFLAGS:=-Wno-strict-aliasing -Werror=return-type -I. -I./thunks/ -I./loader/ -I./gmloader/ -I./build/${ARCH}/thunks/libc -I./jni/ -I./3rdparty/json/include -I./3rdparty/stb -I./3rdparty/lua -I./3rdparty/libzip/lib ${OPTM} -MMD
+-CFLAGS:=$(shell ${PKG_CONFIG} sdl2 --cflags) ${COMMONFLAGS}
+-CXXFLAGS:=-std=gnu++2a -fuse-cxa-atexit $(shell ${PKG_CONFIG} sdl2 --cflags) ${COMMONFLAGS}
+-LDFLAGS:=${OPTM} -Wl,--gc-sections -Wl,--defsym,BUILD_DATE_$(BUILD_DATE)=0 -Wl,--defsym,GIT_HASH_$(GITHUB_SHA)=0 -Wl,--defsym,GIT_BRANCH_$(GIT_BRANCH_FRIENDLY)=0
++COMMONFLAGS:=-Wno-strict-aliasing -Werror=return-type -I. -I./thunks/ -I./loader/ -I./gmloader/ -I./build/${ARCH}/thunks/libc -I./jni/ -I./3rdparty/stb -I./3rdparty/lua ${OPTM} -MMD
++ifeq (${USE_SYSTEM_DEPS},1)
++	COMMONFLAGS+=$(shell ${PKG_CONFIG} libzip --cflags)
++	LIBS+=$(shell ${PKG_CONFIG} libzip --libs) $(SYSTEM_BSD_LIBS)
++else
++	COMMONFLAGS+=-I./3rdparty/json/include -I./3rdparty/libzip/lib
++endif
++CFLAGS:=$(shell ${PKG_CONFIG} sdl2 --cflags) ${COMMONFLAGS} ${EXTRA_CFLAGS}
++CXXFLAGS:=-std=gnu++2a -fuse-cxa-atexit $(shell ${PKG_CONFIG} sdl2 --cflags) ${COMMONFLAGS} ${EXTRA_CXXFLAGS}
++LDFLAGS:=${OPTM} -Wl,--gc-sections -Wl,--defsym,BUILD_DATE_$(BUILD_DATE)=0 -Wl,--defsym,GIT_HASH_$(GITHUB_SHA)=0 -Wl,--defsym,GIT_BRANCH_$(GIT_BRANCH_FRIENDLY)=0 ${EXTRA_LDFLAGS}
+ 
+ # General pre-processing flags
+ LLVM_FILE?=
+@@ -105,8 +112,10 @@ clean:
+ 	rm -rf build/${ARCH}
+ 
+ # Include subprojects for 3rdparty libraries and their relevant flags
++ifneq (${USE_SYSTEM_DEPS},1)
+ -include 3rdparty/libbsd.mk
+ -include 3rdparty/libzip.mk
++endif
+ 
+ # By repeating the generated headers on this rule, we force them to start building
+ # as soon as possible, so libc_table.cpp isn't waiting forever.
+diff --git a/gmloader/main.cpp b/gmloader/main.cpp
+index da498dd..9d40cd8 100755
+--- a/gmloader/main.cpp
++++ b/gmloader/main.cpp
+@@ -5,6 +5,7 @@
+ #include <signal.h>
+ #include <unistd.h>
+ #include <zip.h>
++#include <algorithm>
+ 
+ #include "platform.h"
+ #include "so_util.h"
+@@ -71,6 +72,28 @@ static fs::path get_absolute_path(const char* path, fs::path work_dir){
+     return fs_path;
+ }
+ 
++#ifndef GMLOADER_VERSION_STR
++#define GMLOADER_VERSION_STR "unknown"
++#endif
++
++static void print_usage(FILE *stream, const char *prog)
++{
++    fprintf(stream,
++        "Usage: %s [-c config.json] [-a game.apk] [game.apk]\n"
++        "\n"
++        "Options:\n"
++        "  -c <path>     Load JSON configuration file\n"
++        "  -a <path>     Override APK archive path\n"
++        "  -h, --help    Show this help message and exit\n"
++        "  -v, --version Show version information and exit\n",
++        prog);
++}
++
++static void print_version()
++{
++    printf("gmloader-next %s (aarch64)\n", GMLOADER_VERSION_STR);
++}
++
+ int main(int argc, char *argv[])
+ {
+     // Store the program name from argv[0]
+@@ -90,16 +113,43 @@ int main(int argc, char *argv[])
+     // Check for -a (apk_path override) and -c (config file)
+     std::string override_apk_path;
+     for (int i = 1; i < argc; ++i) {
+-        if (strcmp(argv[i], "-a") == 0 && i + 1 < argc) {
++        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
++            print_usage(stdout, program_name);
++            return 0;
++        }
++        else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
++            print_version();
++            return 0;
++        }
++        else if (strcmp(argv[i], "-a") == 0) {
++            if (i + 1 >= argc) {
++                fprintf(stderr, "Error: -a requires an APK path argument\n");
++                print_usage(stderr, program_name);
++                return 2;
++            }
+             override_apk_path = argv[i + 1];
+             warning("Main: Using apk_path override from args: '%s'\n", override_apk_path.c_str());
+             i++; // Skip the value
+         }
+-        else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
++        else if (strcmp(argv[i], "-c") == 0) {
++            if (i + 1 >= argc) {
++                fprintf(stderr, "Error: -c requires a configuration file argument\n");
++                print_usage(stderr, program_name);
++                return 2;
++            }
+             config_file_path = work_dir / argv[i + 1];
+             if (gmloader_config.parse_file(config_file_path.c_str()) < 0) {
+                 warning("Error while loading the config file\n");
+             }
++            i++; // Skip the value
++        }
++        else if (argv[i][0] == '-') {
++            fprintf(stderr, "Error: unknown option '%s'\n", argv[i]);
++            print_usage(stderr, program_name);
++            return 2;
++        }
++        else if (override_apk_path.empty()) {
++            override_apk_path = argv[i];
+         }
+     }
+ 
+diff --git a/loader/so_util.cpp b/loader/so_util.cpp
+index b5a3c47..0af8663 100644
+--- a/loader/so_util.cpp
++++ b/loader/so_util.cpp
+@@ -36,6 +36,7 @@
+ #include <filesystem>
+ #include <type_traits>
+ #include <functional>
++#include <algorithm>
+ #include <vector>
+ #include <fstream>
+ 
+diff --git a/scripts/generate_libc.py b/scripts/generate_libc.py
+index d81cbe0..13cf5f1 100644
+--- a/scripts/generate_libc.py
++++ b/scripts/generate_libc.py
+@@ -2,7 +2,6 @@
+ #But keep it working with python2 if possible please.
+ 
+ from ctypes import *
+-import clang.enumerations
+ import clang.cindex
+ import clang.cindex as cl
+ import sys
+@@ -52,28 +51,31 @@ variadic = []
+ ambiguous = []
+ c_protos = []
+ 
+-class ExceptionSpecificationKind(clang.cindex.BaseEnumeration):
+-    """
+-    An ExceptionSpecificationKind describes the kind of exception specification
+-    that a function has.
+-    """
+-
+-    # The required BaseEnumeration declarations.
+-    _kinds = []
+-    _name_map = None
+-
+-    def __repr__(self):
+-        return 'ExceptionSpecificationKind.{}'.format(self.name)
+-
+-ExceptionSpecificationKind.NONE = ExceptionSpecificationKind(0)
+-ExceptionSpecificationKind.DYNAMIC_NONE = ExceptionSpecificationKind(1)
+-ExceptionSpecificationKind.DYNAMIC = ExceptionSpecificationKind(2)
+-ExceptionSpecificationKind.MS_ANY = ExceptionSpecificationKind(3)
+-ExceptionSpecificationKind.BASIC_NOEXCEPT = ExceptionSpecificationKind(4)
+-ExceptionSpecificationKind.COMPUTED_NOEXCEPT = ExceptionSpecificationKind(5)
+-ExceptionSpecificationKind.UNEVALUATED = ExceptionSpecificationKind(6)
+-ExceptionSpecificationKind.UNINSTANTIATED = ExceptionSpecificationKind(7)
+-ExceptionSpecificationKind.UNPARSED = ExceptionSpecificationKind(8)
++if hasattr(clang.cindex, "ExceptionSpecificationKind"):
++    ExceptionSpecificationKind = clang.cindex.ExceptionSpecificationKind
++else:
++    class ExceptionSpecificationKind(clang.cindex.BaseEnumeration):
++        """
++        An ExceptionSpecificationKind describes the kind of exception specification
++        that a function has.
++        """
++
++        # The required BaseEnumeration declarations.
++        _kinds = []
++        _name_map = None
++
++        def __repr__(self):
++            return 'ExceptionSpecificationKind.{}'.format(self.name)
++
++    ExceptionSpecificationKind.NONE = ExceptionSpecificationKind(0)
++    ExceptionSpecificationKind.DYNAMIC_NONE = ExceptionSpecificationKind(1)
++    ExceptionSpecificationKind.DYNAMIC = ExceptionSpecificationKind(2)
++    ExceptionSpecificationKind.MS_ANY = ExceptionSpecificationKind(3)
++    ExceptionSpecificationKind.BASIC_NOEXCEPT = ExceptionSpecificationKind(4)
++    ExceptionSpecificationKind.COMPUTED_NOEXCEPT = ExceptionSpecificationKind(5)
++    ExceptionSpecificationKind.UNEVALUATED = ExceptionSpecificationKind(6)
++    ExceptionSpecificationKind.UNINSTANTIATED = ExceptionSpecificationKind(7)
++    ExceptionSpecificationKind.UNPARSED = ExceptionSpecificationKind(8)
+ 
+ 
+ def get_node_text(node):

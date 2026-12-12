@@ -1,0 +1,23 @@
+id = "io.gizlet.runtime-gmloader"
+name = "GMLoader-Next Runtime"
+version = "0.1.0"
+kind = "runtime"
+description = "Shared GameMaker gmloader-next ARM64 runtime for Gizlet OS PortMaster ports, linking Runtime 1 SDL2, Mesa EGL/GLES, ALSA, and glibc with non-Runtime-1 libopenal, libzip, liblzma, and libpng."
+color = "#1B7A43"
+license = "GPL-3.0-or-later"
+runtime = 1
+
+[names]
+zh-CN = "GMLoader-Next 运行时"
+
+[descriptions]
+zh-CN = "适用于 Gizlet OS PortMaster 移植游戏的共享 GameMaker gmloader-next ARM64 运行时，复用 Runtime 1 的 SDL2、Mesa EGL/GLES、ALSA 与 glibc，并附带非 Runtime 1 依赖库。"
+
+[links]
+website = "https://github.com/gizlet/runtime-gmloader"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+rootfs = "runtime.sqfs"
+mount_names = ["gmloader-next.squashfs", "gmloader.squashfs"]
