@@ -1,0 +1,42 @@
+{
+ "architecture": "arm64",
+ "packages": [
+  {
+   "name": "liblzma5",
+   "path": "pool/main/x/xz-utils/liblzma5_5.8.4-1_arm64.deb",
+   "sha256": "7f154b61a6dbeb833e8dcc8e0bce2fb3ba0e30a61e4c46179ee5fdbee05a9c41",
+   "size": 342208,
+   "version": "5.8.4-1"
+  },
+  {
+   "name": "libopenal-data",
+   "path": "pool/main/o/openal-soft/libopenal-data_1.25.2-2_all.deb",
+   "sha256": "9b0bbc026614647ae7bc87deae6647ce0e42bb3502bf63ac92257ddf378a0fb1",
+   "size": 169700,
+   "version": "1:1.25.2-2"
+  },
+  {
+   "name": "libopenal1",
+   "path": "pool/main/o/openal-soft/libopenal1_1.25.2-2_arm64.deb",
+   "sha256": "8f720e6fa38c199206ff7b6ecd6d5bc41d6bc35c4881b235c65b51afac7c078e",
+   "size": 651804,
+   "version": "1:1.25.2-2"
+  },
+  {
+   "name": "libpng16-16t64",
+   "path": "pool/main/libp/libpng1.6/libpng16-16t64_1.6.59-1_arm64.deb",
+   "sha256": "ce774653bdd2fc0b284d7c98f61c2ec84605d660e0f6d528979e961a71b5c241",
+   "size": 276464,
+   "version": "1.6.59-1"
+  },
+  {
+   "name": "libzip5",
+   "path": "pool/main/libz/libzip/libzip5_1.12.1-1_arm64.deb",
+   "sha256": "f08076733d94ad4e11d35d936dd6a1c3b6a6f72743b33749dcfaf4d049f77c2b",
+   "size": 64004,
+   "version": "1.12.1-1"
+  }
+ ],
+ "snapshot": "20261208T000000Z",
+ "suite": "forky"
+}
