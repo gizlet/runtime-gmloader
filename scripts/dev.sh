@@ -45,7 +45,10 @@ case ${1:-} in
         install -m 0644 bazel-bin/engine/runtime.sqfs "$staging/runtime.sqfs"
         install -m 0644 LICENSE "$staging/licenses/runtime-gmloader-MIT.txt"
         tar -xzf bazel-bin/engine/gmloader-next-aarch64.tar.gz -O ./doc/gmloader-next.copyright > "$staging/licenses/gmloader-next-GPL-2.0.txt"
-        chmod 0644 "$staging/licenses/gmloader-next-GPL-2.0.txt"
+        tar -xzf bazel-bin/engine/gmloader-next-aarch64.tar.gz -O ./doc/libbsd-dev.copyright > "$staging/licenses/libbsd-dev.copyright"
+        tar -xzf bazel-bin/engine/gmloader-next-aarch64.tar.gz -O ./doc/libmd-dev.copyright > "$staging/licenses/libmd-dev.copyright"
+        tar -xzf bazel-bin/engine/gmloader-next-aarch64.tar.gz -O ./doc/nlohmann-json3-dev.copyright > "$staging/licenses/nlohmann-json3-dev.copyright"
+        chmod 0644 "$staging/licenses/"*
         "$python" scripts/manifest.py gizlet.toml "$staging/manifest.json"
         version=$("$python" -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$staging/manifest.json")
         "$python" scripts/notice.py "$project" "$version" "$staging/NOTICE.md"

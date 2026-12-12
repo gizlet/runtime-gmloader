@@ -78,15 +78,19 @@ def main() -> None:
         "",
         "## Runtime 1 alignment & excluded libraries",
         "",
-        "`runtime.sqfs` ships the compiled `gmloadernext.aarch64` binary, PortMaster",
-        "compatibility symlinks (`bin/gmloadernext.aarch64`, `bin/gmloader`, top-level",
-        "`gmloadernext.aarch64`), non-Runtime-1 runtime libraries under `lib/`",
+        "`runtime.sqfs` ships the compiled `libexec/gmloadernext.aarch64` ELF binary,",
+        "a Runtime 1 dynamic-loader wrapper at `bin/gmloadernext.aarch64` (routing",
+        "execution through `${GIZLET_RUNTIME_1:-/data/device/runtime/1}/lib/ld-linux-aarch64.so.1`),",
+        "PortMaster compatibility symlinks (`bin/gmloader`, top-level `gmloadernext.aarch64`",
+        "and `gmloader`), non-Runtime-1 runtime libraries under `lib/`",
         "(`libopenal`, `libzip`, `liblzma`, `libpng`), OpenAL Soft configuration, and",
         "copyright notices. It excludes `libc6`, `ld-linux-aarch64.so.1`, `libstdc++6`,",
         "`libgcc_s`, Mesa (`libEGL*`, `libGLES*`, `libgbm*`, `libdrm*`, `dri/*`), ALSA",
         "(`libasound*`), `libSDL2*`, `zlib1g`, `libbz2-1.0`, `libssl3t64`, and `libzstd1`,",
         "reusing Gizlet OS `Runtime 1` at run time.",
-        "Full license texts are embedded inside `runtime.sqfs` under `/usr/share/doc/`.",
+        "Full license texts for upstream, statically/header-compiled (`libbsd-dev`,",
+        "`libmd-dev`, `nlohmann-json3-dev`), and bundled runtime components are embedded",
+        "inside `runtime.sqfs` under `/usr/share/doc/` and included under `licenses/` in the `.gzl`.",
         "",
         "## Upstream compiled components",
         "",
@@ -96,15 +100,26 @@ def main() -> None:
         f"- **SDL2 ABI headers** (`{up['SDL2_VERSION']}`): zlib License (dynamically links Runtime 1 `libSDL2-2.0.so.0`)",
         f"  - Source: `{up['SDL2_URL']}`",
         f"  - SHA-256: `{up['SDL2_SHA256']}`",
+        "- **Statically / header-compiled Debian dependencies**:",
+        "  - `libbsd-dev` (BSD-2-Clause / BSD-3-Clause / ISC / Beerware; notice at `/usr/share/doc/libbsd-dev/copyright`)",
+        "  - `libmd-dev` (BSD-2-Clause / BSD-3-Clause / ISC / Public Domain; notice at `/usr/share/doc/libmd-dev/copyright`)",
+        "  - `nlohmann-json3-dev` (MIT License; notice at `/usr/share/doc/nlohmann-json3-dev/copyright`)",
         "- **Gizlet packaging & Bazel rules**: MIT License (`https://github.com/gizlet/runtime-gmloader`)",
         "",
         "## Bundled non-Runtime-1 Debian packages (corresponding sources included in `-source.tar`)",
         "",
-        "| Package | Version |",
-        "| --- | --- |",
+        "| Package | Version | License |",
+        "| --- | --- | --- |",
     ]
+    runtime_licenses = {
+        "liblzma5": "0BSD / Public Domain",
+        "libopenal-data": "LGPL-2.0-or-later",
+        "libopenal1": "LGPL-2.0-or-later",
+        "libpng16-16t64": "Libpng",
+        "libzip5": "BSD-3-Clause",
+    }
     for p in runtime_lock["packages"]:
-        lines.append(f"| {p['name']} | {p['version']} |")
+        lines.append(f"| {p['name']} | {p['version']} | {runtime_licenses.get(p['name'], 'See /usr/share/doc/')} |")
 
     lines += [
         "",

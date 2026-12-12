@@ -19,7 +19,7 @@ entry = "MyGame.sh"
 
 At launch, `pm` mounts `runtime-gmloader` at `/run/pm/runtimes/gmloader-next.squashfs` and `/run/pm/runtimes/gmloader.squashfs` (with `/opt/tools/PortMaster/libs/` markers) so PortMaster scripts mounting `gmloader-next.squashfs` or `gmloader.squashfs` find `bin/gmloadernext.aarch64`, `bin/gmloader`, top-level `gmloadernext.aarch64` / `gmloader`, and non-Runtime-1 shared libraries (`libopenal.so.1`, `libzip.so.5`, `liblzma.so.5`, `libpng16.so.16`) under `lib/`.
 
-`bin/gmloadernext.aarch64` sets `DT_RUNPATH=$ORIGIN/../lib` (and `lib/libzip.so.5.*` sets `DT_RUNPATH=$ORIGIN`) so bundled non-Runtime-1 libraries resolve cleanly even when launch scripts do not append `$runtime/lib` to `LD_LIBRARY_PATH`, while `Runtime 1` in `LD_LIBRARY_PATH` always takes precedence.
+`bin/gmloadernext.aarch64` is a POSIX wrapper that executes `libexec/gmloadernext.aarch64` through Gizlet OS `Runtime 1`'s dynamic loader (`${GIZLET_RUNTIME_1:-/data/device/runtime/1}/lib/ld-linux-aarch64.so.1 --inhibit-cache`) with `$rt1/lib` prioritized ahead of `$LD_LIBRARY_PATH` and `$runtime/lib`. In addition, `libexec/gmloadernext.aarch64` sets `DT_RUNPATH=$ORIGIN/../lib` (and `lib/libzip.so.5.*` sets `DT_RUNPATH=$ORIGIN`) so bundled non-Runtime-1 libraries resolve cleanly while `Runtime 1` in `LD_LIBRARY_PATH` always takes precedence.
 
 ## Build architecture (Bazel + `gizlet_os`)
 

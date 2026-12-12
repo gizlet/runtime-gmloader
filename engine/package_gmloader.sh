@@ -1,18 +1,57 @@
 #!/bin/sh
-# Packs the compiled gmloadernext.aarch64 binary, PortMaster compatibility
-# symlinks, non-Runtime-1 Debian forky runtime libraries (libopenal, libzip,
-# liblzma, libpng), and copyright notices into a deterministic runtime.sqfs
-# with zero duplicate libc6 / Mesa / ALSA / SDL2 / Runtime 1 libraries.
+# Packs the compiled gmloadernext.aarch64 ELF under libexec/, a Runtime 1 loader
+# wrapper at bin/gmloadernext.aarch64, PortMaster compatibility symlinks,
+# non-Runtime-1 Debian forky runtime libraries (libopenal, libzip, liblzma,
+# libpng), and copyright notices into a deterministic runtime.sqfs with zero
+# duplicate libc6 / Mesa / ALSA / SDL2 / Runtime 1 libraries.
 set -eu
 
 out=$1
 root=/tmp/runtime-root
 stage=/tmp/payload
 deb_unpack=/tmp/deb-unpack
-mkdir -p "$root/bin" "$root/lib" "$root/usr/bin" "$root/usr/share/doc/gmloader-next" "$stage" "$deb_unpack"
+mkdir -p "$root/bin" "$root/libexec" "$root/lib" "$root/usr/bin" "$stage" "$deb_unpack"
 
 tar -xzf /in/payload.tar.gz -C "$stage"
-install -m 0755 "$stage/bin/gmloadernext.aarch64" "$root/bin/gmloadernext.aarch64"
+install -m 0755 "$stage/bin/gmloadernext.aarch64" "$root/libexec/gmloadernext.aarch64"
+
+# Install a POSIX wrapper at bin/gmloadernext.aarch64 so direct invocations
+# (and all PortMaster compatibility symlinks) always execute through Gizlet OS
+# Runtime 1's dynamic loader (${GIZLET_RUNTIME_1}/lib/ld-linux-aarch64.so.1)
+# rather than relying on the host /lib/ld-linux-aarch64.so.1 interpreter.
+cat > "$root/bin/gmloadernext.aarch64" <<'EOF'
+#!/bin/sh
+set -eu
+
+case "$0" in
+    */*) self=$0 ;;
+    *) self=$(command -v -- "$0" 2>/dev/null || printf '%s' "$0") ;;
+esac
+if command -v readlink >/dev/null 2>&1; then
+    resolved=$(readlink -f "$self" 2>/dev/null || printf '%s' "$self")
+else
+    resolved=$self
+fi
+
+root=$(CDPATH='' cd -- "$(dirname -- "$resolved")/.." && pwd)
+elf="$root/libexec/gmloadernext.aarch64"
+rt1="${GIZLET_RUNTIME_1:-/data/device/runtime/1}"
+loader="$rt1/lib/ld-linux-aarch64.so.1"
+
+if [ ! -x "$loader" ]; then
+    printf 'gmloadernext: Runtime 1 loader not found at %s (set GIZLET_RUNTIME_1)\n' "$loader" >&2
+    exit 127
+fi
+
+lib_path="$rt1/lib"
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    lib_path="$lib_path:$LD_LIBRARY_PATH"
+fi
+lib_path="$lib_path:$root/lib"
+
+exec "$loader" --inhibit-cache --argv0 "$resolved" --library-path "$lib_path" "$elf" "$@"
+EOF
+chmod 0755 "$root/bin/gmloadernext.aarch64"
 
 # Extract non-Runtime-1 runtime libraries and docs from locked forky .debs.
 for deb in /in/debs/*.deb; do
@@ -39,9 +78,8 @@ if [ -d "$deb_unpack/usr/share/openal" ]; then
 fi
 
 # Set DT_RUNPATH=$ORIGIN on bundled libzip so its sibling liblzma.so.5 resolves
-# even when callers invoke gmloadernext.aarch64 without adding $runtime/lib to
-# LD_LIBRARY_PATH (DT_RUNPATH is searched after LD_LIBRARY_PATH, so Runtime 1
-# always takes precedence).
+# even if libzip.so.5 is loaded without $root/lib in LD_LIBRARY_PATH (DT_RUNPATH
+# is searched after LD_LIBRARY_PATH, so Runtime 1 always takes precedence).
 for libzip_so in "$root"/lib/libzip.so.5.*; do
     if [ -f "$libzip_so" ] && [ ! -L "$libzip_so" ]; then
         patchelf --set-rpath '$ORIGIN' "$libzip_so"
@@ -60,8 +98,15 @@ done
 ln -s ../../bin/gmloadernext.aarch64 "$root/usr/bin/gmloadernext.aarch64"
 ln -s ../../bin/gmloadernext.aarch64 "$root/usr/bin/gmloader"
 
-# Preserve copyright notices for gmloader-next, bundled Debian libs, and this package.
-install -m 0644 "$stage/doc/gmloader-next.copyright" "$root/usr/share/doc/gmloader-next/copyright"
+# Preserve copyright notices for gmloader-next, statically/header-compiled
+# build dependencies (libbsd-dev, libmd-dev, nlohmann-json3-dev), bundled
+# Debian runtime libs, and this package.
+for cfile in "$stage"/doc/*.copyright; do
+    [ -f "$cfile" ] || continue
+    pkg=$(basename "$cfile" .copyright)
+    mkdir -p "$root/usr/share/doc/$pkg"
+    install -m 0644 "$cfile" "$root/usr/share/doc/$pkg/copyright"
+done
 for doc in "$deb_unpack"/usr/share/doc/*; do
     if [ -f "$doc/copyright" ]; then
         pkg=${doc##*/}
@@ -102,8 +147,9 @@ fi
 abs_links=$(find "$root" -type l -lname '/*')
 [ -z "$abs_links" ] || { echo "ERROR: absolute symlinks in runtime.sqfs: $abs_links" >&2; exit 1; }
 
-# Verify ELF DT_RUNPATH uses only $ORIGIN-relative paths (no DT_RPATH, no absolute paths).
-for elf in "$root/bin/gmloadernext.aarch64" "$root"/lib/*.so*; do
+# Verify wrapper script syntax and ELF DT_RUNPATH ($ORIGIN-relative only).
+sh -n "$root/bin/gmloadernext.aarch64"
+for elf in "$root/libexec/gmloadernext.aarch64" "$root"/lib/*.so*; do
     [ -f "$elf" ] && [ ! -L "$elf" ] || continue
     if readelf -dW "$elf" | grep -q '(RPATH)'; then
         echo "ERROR: legacy DT_RPATH forbidden in $elf" >&2
@@ -121,6 +167,7 @@ done
 for req in \
     bin/gmloadernext.aarch64 \
     bin/gmloader \
+    libexec/gmloadernext.aarch64 \
     gmloadernext.aarch64 \
     gmloader \
     usr/bin/gmloadernext.aarch64 \
@@ -130,7 +177,11 @@ for req in \
     lib/liblzma.so.5 \
     lib/libpng16.so.16 \
     usr/share/doc/gmloader-next/copyright \
+    usr/share/doc/libbsd-dev/copyright \
+    usr/share/doc/libmd-dev/copyright \
+    usr/share/doc/nlohmann-json3-dev/copyright \
     usr/share/doc/libopenal1/copyright \
+    usr/share/doc/libopenal-data/copyright \
     usr/share/doc/libzip5/copyright \
     usr/share/doc/liblzma5/copyright \
     usr/share/doc/libpng16-16t64/copyright \

@@ -73,6 +73,11 @@ echo "gmloadernext.aarch64 dynamic entries:"
 readelf -dW /tmp/stage/bin/gmloadernext.aarch64 | grep -E '\((NEEDED|RPATH|RUNPATH)\)' || true
 
 install -m 0644 /tmp/gmloader/LICENSE.md /tmp/stage/doc/gmloader-next.copyright
+for pkg in libbsd-dev libmd-dev nlohmann-json3-dev; do
+    cfile="/usr/share/doc/$pkg/copyright"
+    [ -f "$cfile" ] || { echo "missing copyright file $cfile for compiled dependency $pkg" >&2; exit 1; }
+    install -m 0644 "$cfile" "/tmp/stage/doc/$pkg.copyright"
+done
 
 mkdir -p "$(dirname "/out/$out")"
 tar --sort=name --owner=0 --group=0 --numeric-owner \
