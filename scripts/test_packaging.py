@@ -83,7 +83,8 @@ class PackagingTests(unittest.TestCase):
         rt_names = {p["name"] for p in rt_lock["packages"]}
         rt1_names = {p["name"] for p in rt1_lock["packages"]}
         self.assertEqual(rt_names & rt1_names, set())
-        self.assertTrue({"libopenal1", "libzip5", "liblzma5", "libpng16-16t64"}.issubset(rt_names))
+        self.assertTrue({"libopenal1", "libzip5", "liblzma5"}.issubset(rt_names))
+        self.assertIn("libpng16-16t64", rt1_names)
 
 
 if __name__ == "__main__":

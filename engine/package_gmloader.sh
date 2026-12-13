@@ -1,8 +1,8 @@
 #!/bin/sh
 # Packs the compiled gmloadernext.aarch64 ELF under libexec/, a Runtime 1 loader
 # wrapper at bin/gmloadernext.aarch64, PortMaster compatibility symlinks,
-# non-Runtime-1 Debian forky runtime libraries (libopenal, libzip, liblzma,
-# libpng), and copyright notices into a deterministic runtime.sqfs with zero
+# non-Runtime-1 Debian forky runtime libraries (libopenal, libzip, liblzma),
+# and copyright notices into a deterministic runtime.sqfs with zero
 # duplicate libc6 / Mesa / ALSA / SDL2 / Runtime 1 libraries.
 set -eu
 
@@ -125,6 +125,7 @@ chmod -R u-s,g-s "$root"
 
 # Assert zero forbidden system / Runtime 1 libraries are bundled in runtime.sqfs.
 forbidden=$(find "$root" \( \( -type f -o -type l \) \( \
+    -name 'libpng16.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -175,7 +176,6 @@ for req in \
     lib/libopenal.so.1 \
     lib/libzip.so.5 \
     lib/liblzma.so.5 \
-    lib/libpng16.so.16 \
     usr/share/doc/gmloader-next/copyright \
     usr/share/doc/libbsd-dev/copyright \
     usr/share/doc/libmd-dev/copyright \
@@ -184,7 +184,6 @@ for req in \
     usr/share/doc/libopenal-data/copyright \
     usr/share/doc/libzip5/copyright \
     usr/share/doc/liblzma5/copyright \
-    usr/share/doc/libpng16-16t64/copyright \
     usr/share/doc/runtime-gmloader/copyright; do
     [ -e "$root/$req" ] || { echo "ERROR: missing $req in runtime.sqfs" >&2; exit 1; }
 done

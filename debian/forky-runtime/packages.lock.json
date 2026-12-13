@@ -23,13 +23,6 @@
    "version": "1:1.25.2-2"
   },
   {
-   "name": "libpng16-16t64",
-   "path": "pool/main/libp/libpng1.6/libpng16-16t64_1.6.59-1_arm64.deb",
-   "sha256": "ce774653bdd2fc0b284d7c98f61c2ec84605d660e0f6d528979e961a71b5c241",
-   "size": 276464,
-   "version": "1.6.59-1"
-  },
-  {
    "name": "libzip5",
    "path": "pool/main/libz/libzip/libzip5_1.12.1-1_arm64.deb",
    "sha256": "f08076733d94ad4e11d35d936dd6a1c3b6a6f72743b33749dcfaf4d049f77c2b",
