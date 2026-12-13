@@ -5,7 +5,6 @@
  "required": false,
  "packages": [
   "libopenal1",
-  "libpng16-16t64",
   "libzip5"
  ],
  "prefer": {},

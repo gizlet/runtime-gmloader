@@ -1,8 +1,8 @@
 id = "io.gizlet.runtime-gmloader"
 name = "GMLoader-Next Runtime"
-version = "0.1.0"
+version = "0.1.1"
 kind = "runtime"
-description = "Shared GameMaker gmloader-next ARM64 runtime for Gizlet OS PortMaster ports, linking Runtime 1 SDL2, Mesa EGL/GLES, ALSA, and glibc with non-Runtime-1 libopenal, libzip, liblzma, and libpng."
+description = "Shared GameMaker gmloader-next ARM64 runtime for Gizlet OS PortMaster ports, linking Runtime 1 SDL2, Mesa EGL/GLES, ALSA, glibc and PNG, with bundled libopenal, libzip and liblzma."
 color = "#1B7A43"
 license = "GPL-3.0-or-later"
 runtime = 1
