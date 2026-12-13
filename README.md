@@ -4,7 +4,7 @@ Package ID: `io.gizlet.runtime-gmloader` (`kind = "runtime"`, Schema 3)
 
 Shared GameMaker ARM64 compatibility runtime (`JohnnyonFlame/gmloader-next`, commit `522d964025e8`) for Gizlet OS PortMaster ports (`mount_names = ["gmloader-next.squashfs", "gmloader.squashfs"]`), built against Gizlet OS `Runtime 1` (`20261208T000000Z` Debian `forky` arm64 snapshot) with zero duplicate `libc6`, Mesa, ALSA, or `libSDL2*`.
 
-This revision requires a Runtime 1 image providing `libpng16.so.16` ([Gizlet OS #217](https://github.com/gizlet/os/pull/217)). Update the system runtime before installing this revision on an older card. The ARM64 smoke test loads the shared libraries from the Runtime 1 fixture.
+This revision requires Runtime 1 from Gizlet OS v0.11.9 or later, providing `libpng16.so.16` ([Gizlet OS #217](https://github.com/gizlet/os/pull/217)). Update the system runtime before installing this revision on an older card. The ARM64 smoke test loads the shared libraries from the Runtime 1 fixture.
 
 ## How PortMaster games use it
 
