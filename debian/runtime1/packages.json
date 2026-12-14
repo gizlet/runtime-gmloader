@@ -18,6 +18,8 @@
   "libgl1-mesa-dri",
   "libgles2",
   "libmd0",
+  "libopenal-data",
+  "libopenal1",
   "libpng16-16t64",
   "libssl3t64",
   "libstdc++6",

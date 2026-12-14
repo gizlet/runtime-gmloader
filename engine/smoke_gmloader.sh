@@ -30,7 +30,7 @@ chown -R 20001:20001 "$work/home" "$work/cache" "$work/game"
 
 # 1. Zero duplicate system / Runtime 1 libraries and zero absolute symlinks.
 forbidden=$(find "$rootfs" \( \( -type f -o -type l \) \( \
-    -name 'libpng16.so*' -o \
+    -name 'libopenal.so*' -o -name 'libpng16.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -62,15 +62,12 @@ for req in \
     gmloader.aarch64 \
     usr/bin/gmloadernext.aarch64 \
     usr/bin/gmloader \
-    lib/libopenal.so.1 \
     lib/libzip.so.5 \
     lib/liblzma.so.5 \
     usr/share/doc/gmloader-next/copyright \
     usr/share/doc/libbsd-dev/copyright \
     usr/share/doc/libmd-dev/copyright \
     usr/share/doc/nlohmann-json3-dev/copyright \
-    usr/share/doc/libopenal1/copyright \
-    usr/share/doc/libopenal-data/copyright \
     usr/share/doc/libzip5/copyright \
     usr/share/doc/liblzma5/copyright \
     usr/share/doc/runtime-gmloader/copyright; do
@@ -159,12 +156,12 @@ for so in "$rootfs"/lib/*.so*; do
     check_relocs_trace "${so#"$rootfs"/}" "$rt1/lib:$rootfs/lib" "$so"
     bundled_sos+=("$so")
 done
-[ "${#bundled_sos[@]}" -ge 3 ] || { echo "FAIL: expected at least 3 bundled shared libraries" >&2; exit 1; }
+[ "${#bundled_sos[@]}" -ge 2 ] || { echo "FAIL: expected at least 2 bundled shared libraries" >&2; exit 1; }
 [ -f "$rt1/lib/libpng16.so.16" ] || { echo "FAIL: missing Runtime 1 PNG library" >&2; exit 1; }
 
 echo "=== Eager dlopen(RTLD_NOW) check for all bundled shared libraries ==="
 "$rt1/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$rt1/lib:$rootfs/lib" \
-    "$work/dlopen_check" "$rt1/lib/libpng16.so.16" "${bundled_sos[@]}"
+    "$work/dlopen_check" "$rt1/lib/libpng16.so.16" "$rt1/lib/libopenal.so.1" "${bundled_sos[@]}"
 
 # 4. Run DIRECT invocations of installed commands (through the Runtime 1 wrapper, NOT manually calling ld.so)
 # under non-root UID 20001 with NoNewPrivileges and LD_BIND_NOW=1.

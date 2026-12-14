@@ -9,20 +9,6 @@
    "version": "5.8.4-1"
   },
   {
-   "name": "libopenal-data",
-   "path": "pool/main/o/openal-soft/libopenal-data_1.25.2-2_all.deb",
-   "sha256": "9b0bbc026614647ae7bc87deae6647ce0e42bb3502bf63ac92257ddf378a0fb1",
-   "size": 169700,
-   "version": "1:1.25.2-2"
-  },
-  {
-   "name": "libopenal1",
-   "path": "pool/main/o/openal-soft/libopenal1_1.25.2-2_arm64.deb",
-   "sha256": "8f720e6fa38c199206ff7b6ecd6d5bc41d6bc35c4881b235c65b51afac7c078e",
-   "size": 651804,
-   "version": "1:1.25.2-2"
-  },
-  {
    "name": "libzip5",
    "path": "pool/main/libz/libzip/libzip5_1.12.1-1_arm64.deb",
    "sha256": "f08076733d94ad4e11d35d936dd6a1c3b6a6f72743b33749dcfaf4d049f77c2b",

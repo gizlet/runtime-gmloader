@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs the compiled gmloadernext.aarch64 ELF under libexec/, a Runtime 1 loader
 # wrapper at bin/gmloadernext.aarch64, PortMaster compatibility symlinks,
-# non-Runtime-1 Debian forky runtime libraries (libopenal, libzip, liblzma),
+# non-Runtime-1 Debian forky runtime libraries (libzip, liblzma),
 # and copyright notices into a deterministic runtime.sqfs with zero
 # duplicate libc6 / Mesa / ALSA / SDL2 / Runtime 1 libraries.
 set -eu
@@ -67,16 +67,6 @@ done
 rm -rf "$root/lib/pkgconfig"
 find "$root/lib" -type f -name '*.a' -delete
 
-# OpenAL Soft configuration/data (e.g. alsoft.conf, HRTF tables) if present.
-if [ -d "$deb_unpack/etc/openal" ]; then
-    mkdir -p "$root/etc"
-    cp -a "$deb_unpack/etc/openal" "$root/etc/"
-fi
-if [ -d "$deb_unpack/usr/share/openal" ]; then
-    mkdir -p "$root/usr/share"
-    cp -a "$deb_unpack/usr/share/openal" "$root/usr/share/"
-fi
-
 # Set DT_RUNPATH=$ORIGIN on bundled libzip so its sibling liblzma.so.5 resolves
 # even if libzip.so.5 is loaded without $root/lib in LD_LIBRARY_PATH (DT_RUNPATH
 # is searched after LD_LIBRARY_PATH, so Runtime 1 always takes precedence).
@@ -125,7 +115,7 @@ chmod -R u-s,g-s "$root"
 
 # Assert zero forbidden system / Runtime 1 libraries are bundled in runtime.sqfs.
 forbidden=$(find "$root" \( \( -type f -o -type l \) \( \
-    -name 'libpng16.so*' -o \
+    -name 'libopenal.so*' -o -name 'libpng16.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -173,15 +163,12 @@ for req in \
     gmloader \
     usr/bin/gmloadernext.aarch64 \
     usr/bin/gmloader \
-    lib/libopenal.so.1 \
     lib/libzip.so.5 \
     lib/liblzma.so.5 \
     usr/share/doc/gmloader-next/copyright \
     usr/share/doc/libbsd-dev/copyright \
     usr/share/doc/libmd-dev/copyright \
     usr/share/doc/nlohmann-json3-dev/copyright \
-    usr/share/doc/libopenal1/copyright \
-    usr/share/doc/libopenal-data/copyright \
     usr/share/doc/libzip5/copyright \
     usr/share/doc/liblzma5/copyright \
     usr/share/doc/runtime-gmloader/copyright; do
