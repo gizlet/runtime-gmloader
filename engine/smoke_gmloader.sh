@@ -14,9 +14,10 @@ set -eu
 
 sqfs=$1
 rt1_tar=$2
+launch_bin=$3
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"' EXIT
 chmod 0755 "$work"
 
 rootfs="$work/rootfs"
@@ -271,6 +272,166 @@ echo "$apk_out"
 [ "$apk_rc" -eq 255 ] || { echo "FAIL: expected exit 255 (return -1) for minimal APK without libyoyo.so, got $apk_rc" >&2; exit 1; }
 printf '%s\n' "$apk_out" | grep -q "Using apk_path override from args: 'minimal.apk'"
 printf '%s\n' "$apk_out" | grep -q "Failed to load module 'libyoyo.so'"
+
+# Verify GMLOADER_SAVEDIR handling on standalone engine invocations under UID 20001.
+canon_game=$(readlink -f "$work/game")
+printf '%s\n' "$apk_out" | grep -Fq "Main: Using save_dir: '$canon_game/saves/'" || {
+    echo "FAIL: expected default config save_dir '$canon_game/saves/' in output: $apk_out" >&2
+    exit 1
+}
+
+set +e
+empty_save_out=$(cd "$work/game" && run_unpriv env GMLOADER_SAVEDIR="" "$rootfs/bin/gmloadernext.aarch64" -c gmloader.json -a minimal.apk 2>&1)
+empty_save_rc=$?
+set -e
+[ "$empty_save_rc" -eq 255 ] || { echo "FAIL: expected rc=255 for empty GMLOADER_SAVEDIR, got $empty_save_rc: $empty_save_out" >&2; exit 1; }
+printf '%s\n' "$empty_save_out" | grep -Fq "Main: Using save_dir: '$canon_game/saves/'" || {
+    echo "FAIL: empty GMLOADER_SAVEDIR was not ignored: $empty_save_out" >&2
+    exit 1
+}
+
+mkdir -p "$work/env_save"
+chown 20001:20001 "$work/env_save"
+canon_env_save=$(readlink -f "$work/env_save")
+set +e
+env_save_out=$(cd "$work/game" && run_unpriv env GMLOADER_SAVEDIR="$canon_env_save" "$rootfs/bin/gmloadernext.aarch64" -c gmloader.json -a minimal.apk 2>&1)
+env_save_rc=$?
+set -e
+[ "$env_save_rc" -eq 255 ] || { echo "FAIL: expected rc=255 for GMLOADER_SAVEDIR override, got $env_save_rc: $env_save_out" >&2; exit 1; }
+printf '%s\n' "$env_save_out" | grep -Fq "Main: Using save_dir: '$canon_env_save/'" || {
+    echo "FAIL: expected GMLOADER_SAVEDIR override '$canon_env_save/', got: $env_save_out" >&2
+    exit 1
+}
+
+# 5. Direct runner (bin/launch) verification under UID 20001 with NoNewPrivileges=1
+# against a root-owned read-only (0555) payload directory.
+# Note: an end-to-end RunnerJNILib::Startup save file write requires a proprietary
+# GameMaker libyoyo.so and OpenGL ES context unavailable in headless OSS CI, so this
+# test verifies the real engine's resolved save_dir plus UID 20001 writability at
+# that exact path against a 0555 payload directory.
+pkg_dir="$work/pkg"
+mkdir -p "$pkg_dir/bin" "$work/saves" "$work/markers"
+install -m 0755 "$launch_bin" "$pkg_dir/bin/launch"
+chmod -R a+rX "$pkg_dir"
+chown 20001:20001 "$work/saves" "$work/markers"
+
+ro_game="$work/ro_game"
+mkdir -p "$ro_game"
+cat > "$ro_game/gmloader.json" <<'JSON'
+{
+  "save_dir": "saves",
+  "apk_path": "minimal.apk",
+  "show_cursor": false,
+  "force_platform": "os_android"
+}
+JSON
+cp "$work/game/minimal.apk" "$ro_game/minimal.apk"
+chown -R 0:0 "$ro_game"
+chmod 0444 "$ro_game/gmloader.json" "$ro_game/minimal.apk"
+chmod 0555 "$ro_game"
+ro_before=$(find "$ro_game" -printf '%P %y %m %s %T@\n' | sort)
+
+rt1_with_run="$work/rt1-with-run"
+mkdir -p "$rt1_with_run/bin"
+for item in "$rt1"/*; do
+    [ -e "$item" ] || continue
+    base=$(basename "$item")
+    if [ "$base" = "bin" ]; then
+        for bitem in "$item"/*; do
+            [ -e "$bitem" ] || continue
+            ln -s "$bitem" "$rt1_with_run/bin/$(basename "$bitem")"
+        done
+    else
+        ln -s "$item" "$rt1_with_run/$base"
+    fi
+done
+cat > "$rt1_with_run/bin/gizlet-run" <<EOF
+#!/bin/sh
+set -eu
+if [ -n "\${GIZLET_RUN_MARKER:-}" ]; then
+    printf 'invoked:%s\n' "\$1" > "\$GIZLET_RUN_MARKER"
+fi
+exec "$rt1/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$rt1/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "\$@"
+EOF
+chmod 0755 "$rt1_with_run/bin/gizlet-run"
+chmod -R a+rX "$rt1_with_run"
+
+canon_saves=$(readlink -f "$work/saves")
+check_launch_case() {
+    local label=$1 rt1_dir=$2 entry=$3 use_marker=$4
+    local save_dir="$work/saves/$label"
+    local expected_savedata="$canon_saves/$label/savedata"
+    local marker="$work/markers/$label.marker"
+    rm -f "$marker"
+
+    local out rc
+    set +e
+    if [ "$use_marker" = "1" ]; then
+        out=$(run_unpriv env \
+            GIZLET_RUNTIME_1="$rt1_dir" \
+            GIZLET_RUNNER_ROOT="$rootfs" \
+            GMLOADER_SAVEDIR=/should/be/overridden \
+            GIZLET_RUN_MARKER="$marker" \
+            "$pkg_dir/bin/launch" run --dir="$ro_game" --entry="$entry" --save="$save_dir" 2>&1)
+        rc=$?
+    else
+        out=$(run_unpriv env \
+            GIZLET_RUNTIME_1="$rt1_dir" \
+            GIZLET_RUNNER_ROOT="$rootfs" \
+            GMLOADER_SAVEDIR=/should/be/overridden \
+            "$pkg_dir/bin/launch" run --dir="$ro_game" --entry="$entry" --save="$save_dir" 2>&1)
+        rc=$?
+    fi
+    set -e
+
+    echo "=== bin/launch ($label) rc=$rc ==="
+    echo "$out"
+    [ "$rc" -eq 255 ] || { echo "FAIL ($label): expected rc=255, got $rc" >&2; exit 1; }
+    printf '%s\n' "$out" | grep -q "Failed to load module 'libyoyo.so'" || {
+        echo "FAIL ($label): expected minimal.apk to be opened (missing libyoyo.so error)" >&2
+        exit 1
+    }
+    if printf '%s\n' "$out" | grep -q "Error while loading the config file"; then
+        echo "FAIL ($label): unexpected config file load error" >&2
+        exit 1
+    fi
+    if [ "$entry" = "gmloader.json" ]; then
+        printf '%s\n' "$out" | grep -q "Loading config file" || {
+            echo "FAIL ($label): expected gmloader.json to be loaded" >&2
+            exit 1
+        }
+    fi
+    if [ "$use_marker" = "1" ]; then
+        [ -s "$marker" ] || { echo "FAIL ($label): fake gizlet-run marker was not written" >&2; exit 1; }
+        grep -q "libexec/gmloadernext.aarch64" "$marker" || {
+            echo "FAIL ($label): unexpected gizlet-run marker content: $(cat "$marker")" >&2
+            exit 1
+        }
+    fi
+
+    local actual_save
+    actual_save=$(printf '%s\n' "$out" | sed -n "s/.*Main: Using save_dir: '\([^']*\)'.*/\1/p" | tail -n 1)
+    [ "$actual_save" = "$expected_savedata/" ] || {
+        echo "FAIL ($label): expected save_dir '$expected_savedata/', got '$actual_save'" >&2
+        exit 1
+    }
+    run_unpriv /bin/sh -c 'f="$1/.gizlet-write-probe"; printf "ok\n" > "$f" && [ "$(cat "$f")" = "ok" ] && rm -f "$f"' _ "$actual_save" || {
+        echo "FAIL ($label): UID 20001 write probe failed in '$actual_save'" >&2
+        exit 1
+    }
+
+    local ro_after
+    ro_after=$(find "$ro_game" -printf '%P %y %m %s %T@\n' | sort)
+    [ "$ro_before" = "$ro_after" ] || {
+        echo "FAIL ($label): read-only payload directory was modified" >&2
+        exit 1
+    }
+}
+
+check_launch_case "gizlet-run-json" "$rt1_with_run" "gmloader.json" 1
+check_launch_case "gizlet-run-apk"  "$rt1_with_run" "minimal.apk"   1
+check_launch_case "ldso-json"       "$rt1"          "gmloader.json" 0
+check_launch_case "ldso-apk"        "$rt1"          "minimal.apk"   0
 
 # Verify zero orphan background processes remain under UID 20001.
 orphans=$(awk '$1 == "Uid:" && ($2 == "20001" || $3 == "20001") { print FILENAME }' /proc/[0-9]*/status 2>/dev/null || true)

@@ -20,7 +20,7 @@ target=aarch64-unknown-linux-gnu
 
 case ${1:-} in
     build)
-        bazel build --jobs="$bazel_jobs" //engine:gmloader
+        bazel build --jobs="$bazel_jobs" //engine:launch //engine:gmloader
         ;;
     test)
         sh -n engine/build_gmloader.sh engine/package_gmloader.sh \
@@ -29,19 +29,20 @@ case ${1:-} in
         bash -n engine/smoke_gmloader.sh
         "$python" -m py_compile scripts/manifest.py scripts/pack.py scripts/notice.py scripts/sources.py scripts/test_packaging.py scripts/update_lock.py
         "$python" scripts/test_packaging.py
-        bazel test --jobs="$bazel_jobs" --test_output=errors //engine:gmloader_smoke_test
-        bazel build --jobs="$bazel_jobs" //engine:runtime
+        bazel test --jobs="$bazel_jobs" --test_output=errors //engine:launch_unit_test //engine:gmloader_smoke_test
+        bazel build --jobs="$bazel_jobs" //engine:launch //engine:runtime
         ;;
     package)
         if [ "$#" -gt 2 ] || [ "${2:-$target}" != "$target" ]; then
             echo "This project packages $target." >&2
             exit 2
         fi
-        bazel build --jobs="$bazel_jobs" //engine:gmloader //engine:runtime
+        bazel build --jobs="$bazel_jobs" //engine:launch //engine:gmloader //engine:runtime
         mkdir -p "$dist"
         staging=$(mktemp -d)
         trap 'rm -rf "$staging"' EXIT
-        mkdir -p "$staging/licenses"
+        mkdir -p "$staging/bin" "$staging/licenses"
+        install -m 0755 bazel-bin/engine/launch "$staging/bin/launch"
         install -m 0644 bazel-bin/engine/runtime.sqfs "$staging/runtime.sqfs"
         install -m 0644 LICENSE "$staging/licenses/runtime-gmloader-MIT.txt"
         tar -xzf bazel-bin/engine/gmloader-next-aarch64.tar.gz -O ./doc/gmloader-next.copyright > "$staging/licenses/gmloader-next-GPL-2.0.txt"
@@ -69,6 +70,10 @@ case ${1:-} in
             echo "Packaged runtime.sqfs differs from bazel-bin/engine/runtime.sqfs" >&2
             exit 1
         }
+        cmp -s "$work/pkg/bin/launch" "$project/bazel-bin/engine/launch" || {
+            echo "Packaged bin/launch differs from bazel-bin/engine/launch" >&2
+            exit 1
+        }
         "$python" - "$work/pkg/manifest.json" "$project/gizlet.toml" <<'PY'
 import json, sys, tomllib
 m = json.loads(open(sys.argv[1]).read())
@@ -82,9 +87,10 @@ assert m["version"] == t["version"], m
 assert m["runtime"] == t.get("runtime", 1) == 1, m
 assert m["target"] == pkg["target"], m
 assert m["tier"] == pkg["tier"], m
+assert m["entry"] == pkg["entry"] == "bin/launch", m
 assert m["rootfs"] == pkg["rootfs"] == "runtime.sqfs", m
+assert "runtimes" not in m, m
 assert m["mount_names"] == pkg["mount_names"] == ["gmloader-next.squashfs", "gmloader.squashfs"], m
-assert "entry" not in m, m
 PY
         bazel test --jobs="$bazel_jobs" --test_output=errors //engine:gmloader_smoke_test
         echo "Smoke verification passed for $gzl"
@@ -93,7 +99,8 @@ PY
         "$python" scripts/sources.py
         ;;
     run)
-        echo "io.gizlet.runtime-gmloader is a pure engine runtime mounted by runner io.gizlet.runtime-pm; run a GameMaker port via pm." >&2
+        echo "Usage: bin/launch run --dir=<dir> --entry=<relpath> --save=<save_dir> [-- [--gptk=<relpath.gptk>] <gmloader_args...>]" >&2
+        echo "On Gizlet OS, reference runner = \"github.com/gizlet/runtime-gmloader\" directly in gizlet.toml (or mount via mount_names from io.gizlet.runtime-pm)." >&2
         exit 2
         ;;
     *)
