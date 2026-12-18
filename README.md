@@ -23,7 +23,7 @@ args = ["--gptk=controls.gptk"]
   - Regular file ending in `.json` (case-insensitive): `-c <canon_entry> [args...]`
   - Other regular file (`.apk`, `.port`, `.zip`, `data.win`): `<canon_entry> [args...]` (note: `gmloader-next` expects a ZIP/APK archive containing `libyoyo.so` unless overridden with `-a`)
   - Directory: `[args...]` only (so `-c gmloader.json` or `-a gamedata/game.apk` apply without passing a directory path to `zip_open`; with no `args`, `gmloader-next` defaults to `game.apk` in `--dir`)
-- **Writable directories & saves**: creates `home`, `tmp`, `cache`, `cache/mesa`, `config`, `data`, and `savedata` under canonical `--save`, sets `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `MESA_SHADER_CACHE_DIR`, `GIZLET_SAVE_DIR`, `GIZLET_RUNTIME_1`, `GIZLET_RUNNER_ROOT`, and `GMLOADER_SAVEDIR=<save_root>/` (trailing slash). Note that `gmloader-next` `522d964025e8` itself reads `save_dir` from `gmloader.json` (defaulting to the working directory `--dir`) rather than `GMLOADER_SAVEDIR`; `GMLOADER_SAVEDIR` is exported for runner-contract compatibility.
+- **Writable directories & saves**: creates `home`, `tmp`, `cache`, `cache/mesa`, `config`, `data`, and `savedata` under canonical `--save`, sets `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `MESA_SHADER_CACHE_DIR`, `GIZLET_SAVE_DIR`, `GIZLET_RUNTIME_1`, `GIZLET_RUNNER_ROOT`, and `GMLOADER_SAVEDIR=<save_root>/savedata/` (unconditionally, with a trailing slash, keeping game saves separate from `home/`, `tmp/`, `cache/`, `config/`, and `data/`). `engine/gmloader-gizlet.patch` teaches `gmloader-next` to honor `GMLOADER_SAVEDIR` when non-empty (overriding `save_dir` from `-c` JSON configs, updating both `save_dir` and `gmloader_config.save_dir`, and keeping `config_file_path` intact across `relaunch_flag` without injecting a second `-c` flag).
 - **`--gptk=<relpath>`**: optionally supervises Runtime 1's `bin/gptokeyb2 gmloadernext.aarch64 -c <file>` (resolving `<relpath>` inside `--dir`, or `GIZLET_APP_DIR` if separate, and preloading `lib/libinterpose.aarch64.so` on `gptokeyb2` only), forwarding `SIGTERM`/`SIGINT`/`SIGHUP` and cleanly terminating `gptokeyb2` (`SIGTERM`, 25ms poll up to 1s, then `SIGKILL`) when `gmloadernext.aarch64` exits. Without `--gptk`, `bin/launch` calls `exec()` directly.
 
 ## Legacy PortMaster Usage
@@ -53,7 +53,7 @@ The build uses **Bazel 9.3.3** and `gizlet_os` (`debian_packages`, `debian_rootf
 - `debian/runtime1/` (`20261208T000000Z`): `Runtime 1` ABI fixture for dynamic-link and non-root UID `20001` CLI smoke testing (never bundled in `runtime.sqfs`).
 - `bazel/runtime.bzl`: reusable Starlark rules (`rust_runner_binary`, `forky_sysroot`, `sdl2_sysroot`, `engine_build`, `engine_runtime_sqfs`, `runtime1_fixture`, `krun_vm_test`).
 - `engine/upstream.bzl`: SHA-256 pinned `JohnnyonFlame/gmloader-next` (`522d964025e8`) and `SDL2-2.32.10.tar.gz`.
-- `engine/gmloader-gizlet.patch`: adds `USE_SYSTEM_DEPS=1` Makefile support for pinned Debian `forky` dependencies, deterministic `BUILD_DATE`, and clean `--help` / `--version` / argument handling.
+- `engine/gmloader-gizlet.patch`: adds `USE_SYSTEM_DEPS=1` Makefile support for pinned Debian `forky` dependencies, deterministic `BUILD_DATE`, `GMLOADER_SAVEDIR` override support, and clean `--help` / `--version` / argument handling.
 
 ## Commands
 

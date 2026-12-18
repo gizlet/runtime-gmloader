@@ -104,10 +104,12 @@ krun_vm_test(
     data = [
         ":runtime",
         ":runtime1-fixture",
+        ":launch",
     ],
     guest_args = [
         "$(rootpath :runtime)",
         "$(rootpath :runtime1-fixture)",
+        "$(rootpath :launch)",
     ],
     mem = 4096,
     root = ":forky-sysroot",

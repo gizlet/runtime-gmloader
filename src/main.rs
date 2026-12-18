@@ -693,7 +693,7 @@ mod tests {
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(text.contains(&format!("CWD={}\n", canon_dir.display())), "{text}");
         assert!(
-            text.contains(&format!("SAVEDIR={}/\n", dirs.save_root.display())),
+            text.contains(&format!("SAVEDIR={}/\n", dirs.savedata.display())),
             "{text}"
         );
         assert!(

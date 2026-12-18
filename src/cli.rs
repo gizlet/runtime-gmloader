@@ -506,9 +506,14 @@ where
         "GIZLET_RUNNER_ROOT".into(),
         runner_root.as_os_str().to_os_string(),
     ));
+    // engine/gmloader-gizlet.patch teaches gmloader/main.cpp to honor
+    // GMLOADER_SAVEDIR (overriding save_dir from -c JSON configs and keeping
+    // config_file_path intact for relaunch) and updates both save_dir and
+    // gmloader_config.save_dir. Kept under <save>/savedata/ to stay separate
+    // from home/, tmp/, cache/, config/, and data/.
     env.push((
         "GMLOADER_SAVEDIR".into(),
-        with_trailing_slash(&dirs.save_root),
+        with_trailing_slash(&dirs.savedata),
     ));
     env.push(("LD_LIBRARY_PATH".into(), engine_ld_path));
 
@@ -1023,7 +1028,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             env_lookup(&spec, "GMLOADER_SAVEDIR"),
-            Some(OsStr::new("/save/"))
+            Some(OsStr::new("/save/savedata/"))
         );
         assert_eq!(
             env_lookup(&spec, "GIZLET_SAVE_DIR"),
@@ -1133,7 +1138,10 @@ mod tests {
         );
 
         // Avoid double trailing slash on root path.
-        assert_eq!(with_trailing_slash(Path::new("/save")), OsString::from("/save/"));
+        assert_eq!(
+            with_trailing_slash(Path::new("/save/savedata")),
+            OsString::from("/save/savedata/")
+        );
         assert_eq!(with_trailing_slash(Path::new("/")), OsString::from("/"));
         assert_eq!(
             prepend_colon_path(Path::new("/mnt/gml/lib"), Some(OsStr::new("/mnt/gml/lib:/x"))),

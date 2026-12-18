@@ -140,6 +140,25 @@ index da498dd..9d40cd8 100755
          }
      }
  
+@@ -138,7 +188,17 @@ int main(int argc, char *argv[])
+         FORCE_PLATFORM = os_unknown;
+     }
+ 
+-    save_dir = get_absolute_path(gmloader_config.save_dir.c_str(), work_dir) / "";
++    // GMLOADER_SAVEDIR overrides save_dir from config (including relative paths
++    // in read-only gmloader.json packages) without adding a second -c flag that
++    // would clobber config_file_path on relaunch.
++    const char *env_save_dir = getenv("GMLOADER_SAVEDIR");
++    if (env_save_dir && env_save_dir[0] != '\0') {
++        save_dir = get_absolute_path(env_save_dir, work_dir) / "";
++        gmloader_config.save_dir = save_dir.string();
++    } else {
++        save_dir = get_absolute_path(gmloader_config.save_dir.c_str(), work_dir) / "";
++    }
++    warning("Main: Using save_dir: '%s'\n", save_dir.c_str());
+     apk_path = get_absolute_path(gmloader_config.apk_path.c_str(), work_dir);
+ 
+     int err;
 diff --git a/loader/so_util.cpp b/loader/so_util.cpp
 index b5a3c47..0af8663 100644
 --- a/loader/so_util.cpp
